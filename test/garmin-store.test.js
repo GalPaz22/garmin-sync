@@ -6,8 +6,14 @@ import { pathToFileURL } from 'node:url';
 // The `users.users` documents a lookup has to pick from.
 const USERS = [
   { email: 'shop@polar.example', dbName: 'polar', platform: 'shopify', active: true },
+  // A dashboard login that works on the Garmin store: same dbName, older than
+  // the store document, and no storefront connection of its own.
+  { email: 'dev@agency.example', dbName: 'garmin', platform: 'woocommerce', credentials: { wooUrl: '', wooKey: '', wooSecret: '', dbName: 'garmin', categories: ['stale'] } },
   { email: 'info@garmin.co.il', dbName: 'garmin', name: 'garmin', platform: 'woocommerce', active: true, credentials: { wooUrl: 'https://garmin.example', dbName: 'garmin' } },
-  { email: 'sales@garmin-accessories.example', dbName: 'garmin-accessories', platform: 'shopify', active: true }
+  { email: 'viewer@agency.example', dbName: 'garmin' },
+  { email: 'sales@garmin-accessories.example', dbName: 'garmin-accessories', platform: 'shopify', active: true },
+  { email: 'a@twin.example', dbName: 'twin', platform: 'woocommerce', active: true, credentials: { wooUrl: 'https://a.twin.example' } },
+  { email: 'b@twin.example', dbName: 'twin', platform: 'woocommerce', active: true, credentials: { wooUrl: 'https://b.twin.example' } }
 ];
 
 const matchesQuery = (doc, query) => (query?.$or || []).some(clause => {
@@ -26,7 +32,7 @@ globalThis.__mongoStub = {
 
 register(pathToFileURL(new URL('./helpers/mongodbStubLoader.mjs', import.meta.url).pathname));
 
-const { resolveGarminStore, resolveStoreConfig, describeMatch, describeConnection } = await import('../lib/garminStore.js');
+const { resolveGarminStore, resolveStoreConfig, describeMatch, describeConnection, describeTie } = await import('../lib/garminStore.js');
 
 test('an exact name match wins over a store that merely contains the name', () => {
   // "garmin-accessories" also contains "garmin"; picking it would sync the
@@ -59,12 +65,28 @@ test('several accounts answering to the same name are surfaced, not silently dro
   assert.ok(Array.isArray(resolved.ambiguous));
 
   const loose = await resolveGarminStore('garm');
-  assert.equal(loose.ambiguous.length, 2);
-  assert.deepEqual(loose.ambiguous.map(entry => entry.dbName).sort(), ['garmin', 'garmin-accessories']);
+  assert.equal(loose.ambiguous.length, 4);
+  assert.deepEqual([...new Set(loose.ambiguous.map(entry => entry.dbName))].sort(), ['garmin', 'garmin-accessories']);
+});
+
+test('the store connected to a storefront wins over login accounts sharing its dbName', async () => {
+  // The login account comes first in the collection; taking it would run the
+  // sync with no shop URL and somebody else's categories.
+  const resolved = await resolveGarminStore('garmin');
+  assert.equal(resolved.user.email, 'info@garmin.co.il');
+  assert.equal(resolved.ambiguous.length, 3);
+  assert.deepEqual(resolved.tied, []);
+  assert.equal(describeTie(resolved, 'garmin'), null);
+});
+
+test('two equally fit stores under one name are refused rather than guessed', async () => {
+  const resolved = await resolveGarminStore('twin');
+  assert.equal(resolved.tied.length, 2);
+  assert.match(describeTie(resolved, 'twin'), /a@twin\.example, b@twin\.example/);
 });
 
 test('the store config is read from wherever the record happens to keep it', () => {
-  const config = resolveStoreConfig(USERS[1]);
+  const config = resolveStoreConfig(USERS.find(user => user.email === 'info@garmin.co.il'));
   assert.equal(config.dbName, 'garmin');
   assert.equal(config.platform, 'woocommerce');
   assert.equal(config.credentials.wooUrl, 'https://garmin.example');
