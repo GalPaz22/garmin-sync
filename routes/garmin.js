@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 /**
  * Garmin sync API.
  *
@@ -25,10 +26,18 @@ const SYNC_TOKEN = (process.env.SYNC_TOKEN || '').trim();
  * `x-sync-token` header, or as `?token=` so a plain link still works.
  */
 router.use((req, res, next) => {
-  if (!SYNC_TOKEN) return next();
+  // Read-only status may stay open while no token is configured; anything that
+  // starts work (POST /sync) always needs the token, so an unset SYNC_TOKEN
+  // can no longer leave the sync button open to the internet.
+  if (!SYNC_TOKEN) {
+    if (req.method === 'GET') return next();
+    return res.status(503).json({ error: 'SYNC_TOKEN is not configured' });
+  }
 
-  const provided = req.headers['x-sync-token'] || req.query.token;
-  if (provided === SYNC_TOKEN) return next();
+  const provided = String(req.headers['x-sync-token'] || req.query.token || '');
+  const a = Buffer.from(provided);
+  const b = Buffer.from(SYNC_TOKEN);
+  if (a.length === b.length && crypto.timingSafeEqual(a, b)) return next();
 
   return res.status(401).json({ error: 'Missing or invalid sync token' });
 });
