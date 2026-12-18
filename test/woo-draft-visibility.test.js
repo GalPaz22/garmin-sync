@@ -87,3 +87,38 @@ test('the breadcrumb is read from the raw payload the public fallbacks keep', as
   assert.equal(matchHiddenBreadcrumbTerm({ breadcrumbs: ['Home', 'Neuro', 'Watches'] }), 'Neuro');
   assert.equal(matchHiddenBreadcrumbTerm({ breadcrumb: 'Home / Vibey / Bands' }), 'Vibey');
 });
+
+test('private, pending and scheduled products are hidden like drafts', async () => {
+  const { __test__ } = await import('../lib/processWoo.js');
+  const build = __test__.createBasicProductData;
+
+  for (const status of ['private', 'pending', 'future']) {
+    const row = build({ id: 30, name: 'Instinct 3', status });
+    assert.equal(row.hidden, true, status);
+    assert.equal(row.hiddenReason, status);
+  }
+  // Published, and unknown, stay visible.
+  assert.equal(build({ id: 31, name: 'Fenix', status: 'publish' }).hidden, false);
+  assert.equal(build({ id: 32, name: 'Fenix', active: false }).hidden, false);
+});
+
+test('rows a complete fetch no longer returns are planned for hiding', async () => {
+  const { planRemovedProducts } = await import('../lib/shared/wooPublicProducts.js');
+  const visibleRows = Array.from({ length: 10 }, (_, i) => ({ id: i + 1 }));
+  const fetchedIds = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(String);
+
+  // Ids compare as text, so "9" from the API matches 9 in Mongo.
+  assert.deepEqual(planRemovedProducts({ fetchedIds, visibleRows, complete: true }), { ids: [10] });
+});
+
+test('an incomplete or suspicious fetch hides nothing', async () => {
+  const { planRemovedProducts } = await import('../lib/shared/wooPublicProducts.js');
+  const visibleRows = Array.from({ length: 10 }, (_, i) => ({ id: i + 1 }));
+
+  assert.equal(planRemovedProducts({ fetchedIds: [1], visibleRows, complete: false }).skipped, 'fetch incomplete');
+  assert.equal(planRemovedProducts({ fetchedIds: [], visibleRows, complete: true }).skipped, 'nothing fetched');
+  // Losing 5 of 10 visible products at once looks like a fetch fault, not a clean-up.
+  const big = planRemovedProducts({ fetchedIds: [1, 2, 3, 4, 5], visibleRows, complete: true });
+  assert.equal(big.skipped, 'too many would be hidden');
+  assert.equal(big.count, 5);
+});
