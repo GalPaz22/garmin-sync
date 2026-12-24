@@ -96,7 +96,6 @@ app.get('/garmin', sendDashboard);
 app.use('/health', healthRouter);
 
 // The service finds the Garmin store itself, so no caller identifies it.
-// Set SYNC_TOKEN to put these behind a shared token (see routes/garmin.js).
 app.use('/api/garmin', garminRouter);
 
 // Error handling

@@ -1,4 +1,3 @@
-import crypto from 'crypto';
 /**
  * Garmin sync API.
  *
@@ -6,10 +5,8 @@ import crypto from 'crypto';
  * caller has to identify the store or carry its API key — the dashboard is a
  * single button.
  *
- * That leaves the endpoints open by default. A run costs real money (it calls
- * OpenAI and Gemini across the whole catalog), so setting SYNC_TOKEN closes
- * them behind a shared token without changing anything about how the button
- * works for whoever has the link.
+ * The endpoints are open on purpose: no token, by the owner's decision. What
+ * bounds the cost is that only one run can be in flight at a time.
  */
 
 import express from 'express';
@@ -18,29 +15,6 @@ import { STORE_IDENTIFIER } from '../lib/garminStore.js';
 import { GARMIN_CRON_SCHEDULE, GARMIN_CRON_TIMEZONE } from '../lib/garminCron.js';
 
 const router = express.Router();
-
-const SYNC_TOKEN = (process.env.SYNC_TOKEN || '').trim();
-
-/**
- * Open unless SYNC_TOKEN is set, in which case every call carries it — as the
- * `x-sync-token` header, or as `?token=` so a plain link still works.
- */
-router.use((req, res, next) => {
-  // Read-only status may stay open while no token is configured; anything that
-  // starts work (POST /sync) always needs the token, so an unset SYNC_TOKEN
-  // can no longer leave the sync button open to the internet.
-  if (!SYNC_TOKEN) {
-    if (req.method === 'GET') return next();
-    return res.status(503).json({ error: 'SYNC_TOKEN is not configured' });
-  }
-
-  const provided = String(req.headers['x-sync-token'] || req.query.token || '');
-  const a = Buffer.from(provided);
-  const b = Buffer.from(SYNC_TOKEN);
-  if (a.length === b.length && crypto.timingSafeEqual(a, b)) return next();
-
-  return res.status(401).json({ error: 'Missing or invalid sync token' });
-});
 
 /**
  * GET /api/garmin/config

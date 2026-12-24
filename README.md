@@ -61,11 +61,7 @@ The service finds the Garmin store itself, so no request has to identify it.
 | GET | `/api/garmin/status` | Resolved store, state, progress, logs, last run |
 | POST | `/api/garmin/sync` | What the button calls — starts in the background, answers immediately |
 
-That leaves the endpoints open to anyone with the URL, and a run spends real
-money on OpenAI and Gemini across the whole catalog. Setting **`SYNC_TOKEN`**
-closes them behind a shared token, passed either as an `x-sync-token` header or
-as `?token=` on the URL — so a bookmarked link keeps working as a
-press-and-forget button. It is unset by default.
+The endpoints are open to anyone with the URL, by choice: there is no token.
 
 Pressing twice does not start two runs: the second call is refused with `409`.
 There is no stop endpoint, because the underlying pipelines have no abort point
@@ -102,7 +98,6 @@ Cron Job that calls `POST /api/garmin/sync` with the store's API key.
 | GOOGLE_AI_API_KEY | Used for translation and classification | Yes |
 | PORT | Server port (default: 3001) | No |
 | GARMIN_STORE | Store name in `users.users` (default: `garmin`) | No |
-| SYNC_TOKEN | Shared token required by the API when set; open when unset | No |
 | GARMIN_CRON_SCHEDULE | Schedule (default: `0 2,14 * * *`) | No |
 | GARMIN_CRON_TIMEZONE | Timezone (default: `UTC`) | No |
 | ALLOWED_ORIGINS | Extra browser origins allowed to call the API | No |

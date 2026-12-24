@@ -44,7 +44,6 @@ let server;
 let baseUrl;
 
 before(async () => {
-  process.env.SYNC_TOKEN = 'test-sync-token';
   const garminRouter = (await import('../routes/garmin.js')).default;
   const app = express();
   app.use(express.json());
@@ -58,8 +57,7 @@ before(async () => {
 after(() => server?.close());
 
 const call = async (path, options = {}) => {
-  const headers = { 'x-sync-token': 'test-sync-token', ...(options.headers || {}) };
-  const response = await fetch(baseUrl + path, { ...options, headers });
+  const response = await fetch(baseUrl + path, options);
   return { status: response.status, body: await response.json() };
 };
 
@@ -82,12 +80,7 @@ test('status names the store it resolved and how it matched', async () => {
   assert.equal(body.running, false);
 });
 
-test('starting a sync needs the token', async () => {
-  const { status } = await call('/api/garmin/sync', { method: 'POST', headers: { 'x-sync-token': 'wrong' } });
-  assert.equal(status, 401);
-});
-
-test('the button needs nothing but the token to sync the right store', async () => {
+test('the button needs nothing at all to sync the right store', async () => {
   // No key, no store name, no body — the service finds Garmin in users.users.
   const { status, body } = await call('/api/garmin/sync', { method: 'POST' });
   assert.equal(status, 200);
